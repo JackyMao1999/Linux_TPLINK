@@ -1,0 +1,12 @@
+{
+  "name": "tplink-camera-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bash ./start.sh",
+    "stop": "bash ./stop.sh",
+    "status": "bash ./status.sh",
+    "dev": "python3 scripts/serve.py",
+    "test": "python3 -m unittest discover -s tests -p 'test_*.py'"
+  }
+}

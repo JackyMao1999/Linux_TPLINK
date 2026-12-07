@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101f28"><title>TP-LINK 摄像机 · Linux 客户端</title>
+<link rel="stylesheet" href="./client.css">
+</head>
+<body>
+<header class="top"><div class="wordmark"><i aria-hidden="true"></i>TP-LINK <span>摄像机客户端</span></div><div class="linux">Linux <span> / </span> 局域网</div></header>
+<div class="shell">
+<aside class="rail">
+  <div class="rail-title"><h2>设备通道</h2><button id="add" class="plus" aria-label="添加设备">＋</button></div>
+  <div id="devices" class="devices"></div>
+  <div class="rail-links"><a href="./multiview.html">多画面预览 <b>↗</b></a><button id="exports-open" class="plain" disabled>SD 卡剪辑导出记录</button></div>
+</aside>
+<main>
+  <div class="heading"><div><span id="channel-label" class="mono"></span><h1 id="device-name">摄像机</h1></div><button id="settings" class="outline">设备设置</button></div>
+  <nav class="tabs" aria-label="查看模式"><button id="live-tab" aria-pressed="true">实时预览</button><button id="sd-tab" aria-pressed="false">SD 卡回放</button></nav>
+  <p id="error" class="error" role="alert" hidden></p>
+  <div class="workspace">
+    <section class="monitor">
+      <div class="screen">
+        <img id="live" hidden alt="摄像机实时画面"><video id="video" hidden controls playsinline preload="metadata"></video>
+        <div id="empty"><span class="viewfinder" aria-hidden="true"></span><strong id="screen-label">正在读取通道</strong><button id="start" hidden>开启预览</button>
+          <button id="direct-start" class="primary" hidden>从头直接播放</button>
+          <button id="cache-accept" class="outline" hidden>临时缓存后播放</button>
+          <button id="cache-cancel" class="outline" hidden>取消</button>
+          <button id="gap-next" class="outline" hidden>跳到下一段</button></div>
+      </div>
+      <div class="monitor-foot"><span id="signal" role="status">待机</span><button id="stop" class="plain" hidden>停止预览</button><button id="direct-cache" class="plain" hidden>定位 / 下载</button><button id="direct-stop" class="plain" hidden>停止回放</button><a id="part" hidden>下载当前两分钟 ↓</a><a id="full" hidden>下载整段 MP4 ↓</a></div>
+      <div id="record-bar" hidden>
+        <button id="record-playback" class="outline" type="button">录制当前回放</button>
+        <span id="record-status" role="status"></span>
+        <a id="record-file" hidden>下载已录片段</a>
+      </div>
+      <div id="timeline" hidden>
+        <div class="section-title"><h2>全天时间轴</h2><output id="clock" for="seek">00:00:00</output></div>
+        <div class="time-track"><div id="bands" aria-hidden="true"></div><input id="seek" type="range" min="0" max="86399" value="0" step="1" aria-label="北京时间回放位置"></div>
+        <div class="ticks" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+        <div class="legend"><span>连续录像</span><span>事件录像</span><span>无录像</span></div>
+      </div>
+    </section>
+    <section id="trim" class="panel" hidden>
+      <div class="section-title"><h2>截取片段</h2><span id="duration"></span></div>
+      <div class="marks"><label>起点（秒）<input id="in" type="number" min="0" step="0.01"></label><button class="outline" id="mark-in">用当前画面</button>
+      <label>终点（秒）<input id="out" type="number" min="0" step="0.01"></label><button class="outline" id="mark-out">用当前画面</button></div>
+      <div class="clip-actions"><button class="primary" id="export">导出选段</button><a id="clip-link" hidden>下载选段 MP4 ↓</a><span id="clip-state" role="status"></span></div>
+    </section>
+    <section id="library" class="panel" hidden>
+      <div class="section-title"><h2>SD 卡录像</h2><span id="count" role="status"></span></div>
+      <form id="search" class="filters"><label>日期 · 北京时间<input type="date" id="day" required></label><label>从几点查起<input type="time" id="from-time" value="00:00" required></label><label>录像类型<select id="filter"><option value="all">全部录像</option><option value="event">事件录像</option><option value="continuous">连续录像</option></select></label><button class="outline" type="submit">查询录像</button></form>
+      <div id="records" class="records"></div><div class="paging"><button class="outline" id="prev">上一页</button><span id="page"></span><button class="outline" id="next">下一页</button></div>
+    </section>
+  </div>
+</main></div>
+<dialog id="dialog"><form id="config"><div class="section-title"><h2 id="form-title">设备设置</h2><button type="button" class="plain" id="cancel" aria-label="关闭">✕</button></div>
+  <label>通道名称<input id="name" maxlength="60" required></label>
+  <button id="change-connection" type="button" class="plain" aria-controls="connection" aria-expanded="false">更换设备连接</button>
+  <fieldset id="connection"><legend>设备连接</legend><label>设备 IP 或主机名<input id="host" autocomplete="off" required></label>
+  <div class="pair"><label>设备账号<input id="user" value="admin" required autocomplete="off"></label><label>设备密码<input id="password" type="password" required autocomplete="off"></label></div></fieldset>
+  <label>实时视频流<select id="quality"><option value="stream1">主码流 · 高清</option><option value="stream2">子码流 · 流畅</option><option value="saved" hidden>沿用已保存的视频流</option><option value="custom">自定义 RTSP 路径</option></select></label>
+  <label id="custom-path" hidden>RTSP 路径<input id="path" placeholder="/stream1" autocomplete="off"></label>
+  <p id="form-error" class="error" role="alert" hidden></p><button class="primary" type="submit">保存设备</button>
+</form></dialog>
+<dialog id="exports-dialog" aria-labelledby="exports-title"><div class="section-title"><h2 id="exports-title">SD 卡剪辑导出记录</h2><button id="exports-close" class="plain" aria-label="关闭">✕</button></div><div id="exports-list" role="status"></div></dialog>
+<script type="module" src="./src/tplink-client.js"></script>
+</body></html>
