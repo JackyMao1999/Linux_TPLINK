@@ -1,3 +1,8 @@
+export function createViewerId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function createCameraService() {
   async function request(path, method = 'GET', value, keepalive = false) {
     let response;
@@ -12,7 +17,7 @@ export function createCameraService() {
       });
     } catch (error) {
       if (error.name === 'TimeoutError') throw new Error('请求超时，请重新查询或稍后重试。');
-      throw new Error('无法连接本机服务，请运行 ./start.sh 后重试。');
+      throw new Error('无法连接摄像机服务，请运行 ./start.sh 后重试。');
     }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '后台操作失败');

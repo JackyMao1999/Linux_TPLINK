@@ -1,4 +1,4 @@
-"""Loopback HTTP, origin-protected mutations, allowlisted assets and byte-range media."""
+"""IPv4 HTTP, origin-protected mutations, allowlisted assets and byte-range media."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
@@ -35,20 +35,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def _check_request(self, mutation=False):
         port = self.server.server_port
-        hosts = {f'localhost:{port}', f'127.0.0.1:{port}'}
+        # The accepted socket identifies the local interface without trusting DNS or proxy headers.
+        addresses = {self.connection.getsockname()[0], 'localhost', '127.0.0.1'}
+        hosts = {f'{address}:{port}' for address in addresses}
         if port == 80:
-            hosts.update({'localhost', '127.0.0.1'})
-        if self.headers.get('Host', '').lower() not in hosts:
-            raise APIError('仅接受本机地址访问', 403)
+            hosts.update(addresses)
+        host = self.headers.get('Host', '').lower()
+        if host not in hosts:
+            raise APIError('请使用服务器的 IP 地址访问', 403)
+        authority = host.removesuffix(':80') if port == 80 else host
         origin = self.headers.get('Origin')
-        if origin and origin not in {f'http://{host}' for host in hosts}:
+        if origin and origin != f'http://{authority}':
             raise APIError('拒绝来自其他网站的请求', 403)
         if self.headers.get('Sec-Fetch-Site') == 'cross-site':
             raise APIError('拒绝跨站请求', 403)
         if self.server.stopping:
             raise APIError('服务正在停止', 503)
         if mutation and (self.headers.get('X-Camera-Request') != '1' or self.headers.get_content_type() != 'application/json'):
-            raise APIError('控制接口需要本机 JSON 请求', 403)
+            raise APIError('控制接口需要同源 JSON 请求', 403)
 
     def _json(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()

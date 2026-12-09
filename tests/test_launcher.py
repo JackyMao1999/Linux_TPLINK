@@ -19,7 +19,7 @@ class LauncherTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='camera launch test ')
         self.project = Path(self.temp.name)
         (self.project / 'scripts').mkdir()
-        for name in ('start.sh', 'stop.sh', 'status.sh', 'scripts/launch.py', 'scripts/serve.py', 'scripts/media_runner.py'):
+        for name in ('camera.sh', 'start.sh', 'stop.sh', 'status.sh', 'scripts/launch.py', 'scripts/serve.py', 'scripts/media_runner.py'):
             shutil.copy2(ROOT / name, self.project / name)
         shutil.copytree(ROOT / 'backend', self.project / 'backend', ignore=shutil.ignore_patterns('__pycache__'))
         (self.project / 'index.html').write_text('<title>camera launch test</title>')
@@ -77,6 +77,33 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(stop.returncode, 0, stop.stderr)
             self.assertFalse(state.exists())
             self.assertEqual(occupied.getsockname()[1], self.port)
+
+    def test_deployment_environment_from_another_directory(self):
+        data_dir = self.project / 'camera data'
+        env = {**os.environ, 'CAMERA_PORT': str(self.port), 'CAMERA_DATA_DIR': str(data_dir)}
+        started = subprocess.run([self.project / 'start.sh'], cwd='/tmp', env=env,
+                                 capture_output=True, text=True, timeout=40)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertTrue((data_dir / 'camera.sqlite3').is_file())
+        with self.request('/__camera_health') as response:
+            self.assertEqual(json.load(response)['root'], str(self.project))
+        env['CAMERA_PORT'] = 'invalid'
+        status = subprocess.run([self.project / 'status.sh', '--port', str(self.port)], cwd='/tmp',
+                                env=env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(status.returncode, 0, status.stderr)
+
+    def test_wildcard_listener_accepts_interface_ip_and_checks_origin(self):
+        started = self.run_script('start.sh')
+        self.assertEqual(started.returncode, 0, started.stderr)
+        # A second loopback address works on Linux even on hosts without a LAN interface.
+        origin = f'http://127.0.0.2:{self.port}'
+        endpoint = origin + '/api/rtsp'
+        with HTTP.open(urllib.request.Request(endpoint, headers={'Origin': origin}), timeout=2) as response:
+            self.assertEqual(len(json.load(response)), 4)
+        for headers in ({'Host': f'unrelated.invalid:{self.port}'}, {'Origin': 'http://unrelated.invalid'}):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                HTTP.open(urllib.request.Request(endpoint, headers=headers), timeout=2)
+            self.assertEqual(error.exception.code, 403)
 
     def test_invalid_port_is_rejected(self):
         result = self.run_script('start.sh', port=70000)

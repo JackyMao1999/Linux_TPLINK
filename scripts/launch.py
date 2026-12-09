@@ -47,12 +47,12 @@ def start(port, state_path, log_path):
     live = probe(port)
     if live:
         print(f'已在运行，无需重复启动（PID {live["pid"]}）。')
-        print(f'打开：http://localhost:{port}')
+        print(f'本机：http://localhost:{port} · 局域网：http://<服务器IP>:{port}')
         return 0
     try:
         with socket.socket() as check:
             check.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            check.bind(('127.0.0.1', port))
+            check.bind(('0.0.0.0', port))
     except OSError as error:
         print(f'无法使用端口 {port}：{error}。未停止任何已有进程。', file=sys.stderr)
         print('可用 ./start.sh --port 4174 指定其他端口。', file=sys.stderr)
@@ -71,7 +71,7 @@ def start(port, state_path, log_path):
         if matches(state, probe(port)):
             state_path.write_text(json.dumps(state))
             print(f'摄像机服务 已在后台启动（PID {process.pid}）。')
-            print(f'打开：http://localhost:{port}')
+            print(f'本机：http://localhost:{port} · 局域网：http://<服务器IP>:{port}')
             print(f'日志：{log_path}')
             print(f'停止：{ROOT / "stop.sh"}' + (f' --port {port}' if port != 4173 else ''))
             return 0
@@ -116,10 +116,11 @@ def stop(port, state_path):
 def main():
     parser = argparse.ArgumentParser(description='TP-LINK 摄像机服务启动管理')
     parser.add_argument('action', choices=['start', 'stop', 'status'])
-    parser.add_argument('--port', type=int, default=4173, help='本机端口，默认 4173')
+    parser.add_argument('--port', type=int, default=os.environ.get('CAMERA_PORT', '4173'), help='本机端口，默认使用 CAMERA_PORT 或 4173')
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('端口应为 1–65535')
+    os.umask(0o077)
     RUNTIME.mkdir(exist_ok=True)
     state_path = RUNTIME / f'camera-{args.port}.json'
     log_path = RUNTIME / f'camera-{args.port}.log'
@@ -135,7 +136,7 @@ def main():
             return 1
         managed = matches(read_state(state_path), live)
         print(f'摄像机服务 正在运行（PID {live["pid"]}，{"后台" if managed else "非脚本管理"}）。')
-        print(f'打开：http://localhost:{args.port}')
+        print(f'本机：http://localhost:{args.port} · 局域网：http://<服务器IP>:{args.port}')
         if managed:
             print(f'日志：{log_path}')
         return 0

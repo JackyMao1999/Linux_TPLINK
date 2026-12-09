@@ -1,17 +1,36 @@
 # TP-LINK 摄像机 Linux 客户端
 
-在 Linux 浏览器中查看局域网 TP-LINK 摄像机的实时画面，回放机内 SD 卡录像，截取并下载 MP4。服务监听本机回环地址。
+在 Linux 浏览器中查看局域网 TP-LINK 摄像机的实时画面，回放机内 SD 卡录像，截取并下载 MP4。服务默认监听所有 IPv4 网卡（`0.0.0.0:4173`）。
 
-## 启动
+## 部署到另一台 Linux 机器
 
-在项目目录运行以下命令，再打开 [摄像机客户端](http://localhost:4173/)。
+将项目克隆或复制到目标机上的可写目录，使用能访问摄像机所在网络的机器运行服务。前端由 Python 直接提供，无需安装 Node.js 或构建前端。
+
+在提供 Python 3.10+ 的 Debian / Ubuntu 上，进入项目目录运行：
 
 ```bash
-./setup.sh
+./setup.sh --install
 ./start.sh
 ```
 
-使用 `./status.sh` 查看运行状态，`./stop.sh` 关闭服务。启动和管理脚本均支持 `--port` 指定端口。
+安装步骤通过 apt 安装系统依赖，普通用户需有 sudo 权限。日常启动使用普通用户。依赖已安装时，运行 `./setup.sh` 即可检查当前 Python、FFmpeg 编码器和 GStreamer 插件。其他 Linux 发行版请用系统包管理器安装文末所列依赖，再运行检查。
+
+在部署机器上打开 [摄像机客户端](http://localhost:4173/)。局域网内的其他设备使用部署机器的实际 IPv4 地址，例如部署机器的 IP 为 `192.168.1.20` 时，打开 `http://192.168.1.20:4173/`。服务没有登录验证，请将端口的访问范围限制在可信局域网内。
+
+### 日常管理
+
+```bash
+./start.sh                 # 健康检查通过后报告后台启动成功
+./status.sh                # 显示状态和日志路径
+./stop.sh                  # 停止后台实例
+./camera.sh foreground     # 前台运行，Ctrl+C 停止
+```
+
+默认端口为 4173。可在同一终端 `export CAMERA_PORT=4180` 后使用上述命令，也可以逐次传入 `--port 4180`，命令行参数优先。后台日志位于 `.runtime/camera-<端口>.log`。
+
+默认数据目录是项目下的 `data/`。如需将数据独立存放，在启动前设置 `CAMERA_DATA_DIR` 为可写目录的绝对路径。迁移已有通道和导出记录时，先停止旧服务，再完整复制该目录，并仅向运行账号开放读写权限，其中保存了设备凭据。新部署应排除旧机器的 `.runtime/`，由目标机重新生成运行状态。
+
+默认使用 PATH 中的 `python3`。若系统同时安装多个 Python，可在检查和运行前执行 `export CAMERA_PYTHON=/usr/bin/python3`，确保使用安装了依赖的解释器。
 
 ## 使用
 
@@ -26,7 +45,7 @@
 
 ## 依赖与测试
 
-Debian / Ubuntu 所需软件包有 `python3`（3.10 或更高）、`python3-requests`、`python3-cryptography`、`ffmpeg`、`gstreamer1.0-tools`、`gstreamer1.0-plugins-base` 和 `gstreamer1.0-plugins-good`。
+Debian / Ubuntu 所需软件包有 `python3`（3.10 或更高）、`tzdata`、`python3-requests`、`python3-cryptography`、`ffmpeg`、`gstreamer1.0-tools`、`gstreamer1.0-plugins-base` 和 `gstreamer1.0-plugins-good`。
 
 ```bash
 python3 -m unittest discover -s tests

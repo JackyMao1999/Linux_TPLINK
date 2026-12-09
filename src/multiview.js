@@ -1,4 +1,4 @@
-import { createCameraService } from './service.js';
+import { createCameraService, createViewerId } from './service.js';
 
 const api = createCameraService();
 const viewers = new Map();
@@ -26,7 +26,7 @@ function tile(dev) {
     hint.textContent = '正在连接…';
     try {
       await api.rtspAction(dev.id, 'preview/start');
-      const viewer = crypto.randomUUID();
+      const viewer = createViewerId();
       viewers.set(dev.id, viewer);
       img.src = '/api/preview.mjpeg?' + new URLSearchParams({ channel: dev.id, viewer });
       img.hidden = false;

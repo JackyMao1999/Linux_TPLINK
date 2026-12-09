@@ -6,7 +6,7 @@
     "start": "bash ./start.sh",
     "stop": "bash ./stop.sh",
     "status": "bash ./status.sh",
-    "dev": "python3 scripts/serve.py",
+    "dev": "bash ./camera.sh foreground",
     "test": "python3 -m unittest discover -s tests -p 'test_*.py'"
   }
 }

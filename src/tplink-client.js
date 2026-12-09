@@ -1,4 +1,4 @@
-import { createCameraService } from './service.js';
+import { createCameraService, createViewerId } from './service.js';
 
 import { playDirect, supportsDirect } from './direct-playback.js';
 
@@ -163,7 +163,7 @@ async function preview() {
   try {
     await api.rtspAction(selected.id, 'preview/start');
     if (v !== view) return;
-    viewer = crypto.randomUUID();
+    viewer = createViewerId();
     $('live').src = '/api/preview.mjpeg?' + new URLSearchParams({ channel: selected.id, viewer });
     $('live').hidden = $('stop').hidden = false;
     screen('', '实时画面');
@@ -425,7 +425,7 @@ async function openDirect(entry) {
   clearPlayer();
   activeEntry = entry;
   const v = view;
-  direct = { viewer: crypto.randomUUID().replaceAll('-', ''), controller: new AbortController() };
+  direct = { viewer: createViewerId(), controller: new AbortController() };
   const video = $('video');
   $('records').querySelector('[data-token="' + entry.token + '"]')?.setAttribute('aria-pressed', true);
   displayTime(entry.item.start);
@@ -588,4 +588,4 @@ $('exports-open').disabled = false;
 try {
   devices = await api.getRtsp();
   activate(devices.find(d => d.configured), 'live');
-} catch (e) { screen('无法连接本机服务'); message(e.message); }
+} catch (e) { screen('无法连接摄像机服务'); message(e.message); }
