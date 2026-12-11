@@ -11,6 +11,22 @@ from backend.sd import SDPlayback
 from backend.storage import Store
 
 
+class DeviceKeyTests(unittest.TestCase):
+    def test_camera_modulus_and_standard_der(self):
+        from cryptography.hazmat.primitives import serialization
+        from scripts.tplink_sd import device_public_key
+
+        prefix = bytes.fromhex('30819e300d06092a864886f70d010101050003818c00308188028180')
+        modulus = bytes.fromhex('c4' + 'ab' * 127)
+        key = device_public_key(prefix + modulus + bytes.fromhex('0203010001'))
+        self.assertEqual(key.public_numbers().n, int.from_bytes(modulus, 'big'))
+        self.assertEqual(key.public_numbers().e, 65537)
+        standard = key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.assertEqual(device_public_key(standard).public_numbers(), key.public_numbers())
+        with self.assertRaises(ValueError):
+            device_public_key(prefix + modulus)
+
+
 class SDPlaybackTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

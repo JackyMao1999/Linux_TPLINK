@@ -4,6 +4,8 @@ import re
 import threading
 
 from .common import APIError
+from .live import LiveRecordings
+from .ptz import control_ptz
 from .rtsp import RtspPreview
 from .sd import SDPlayback
 from .storage import Store
@@ -20,6 +22,8 @@ class Service:
             raise APIError('同一数据目录已有后台服务运行，请使用现有服务。', 409)
         self.store = Store(directory)
         self.rtsp = {f'rtsp-{n}': RtspPreview(self.store, f'rtsp-{n}') for n in range(1, 5)}
+        self.live = LiveRecordings(self.store)
+        self.ptz_lock = threading.Lock()
         self.sd = SDPlayback(self.store)
         self.closed = threading.Event()
         self.worker = threading.Thread(target=self._maintain, daemon=True)
@@ -42,10 +46,22 @@ class Service:
         raise APIError('接口不存在', 404)
 
     def mutate(self, method, path, value):
-        actions = {'/api/sd/direct/stop': self.sd.stop_direct, '/api/sd/timeline': self.sd.timeline, '/api/sd/segment': self.sd.segment,
+        actions = {'/api/live/stop': self.live.stop,
+                   '/api/sd/direct/stop': self.sd.stop_direct, '/api/sd/timeline': self.sd.timeline, '/api/sd/segment': self.sd.segment,
                    '/api/sd/list': self.sd.listing, '/api/sd/prepare': self.sd.prepare, '/api/sd/clip': self.sd.clip}
         if method == 'POST' and path in actions:
             return actions[path](value)
+        match = re.fullmatch(r'/api/rtsp/(rtsp-[1-4])/ptz/(status|move)', path)
+        if method == 'POST' and match:
+            if self.closed.is_set():
+                raise APIError('服务正在停止', 503)
+            # The two lenses share a motor. Never queue movements behind a slow request.
+            if not self.ptz_lock.acquire(blocking=False):
+                raise APIError('云台忙，请稍后重试', 409)
+            try:
+                return control_ptz(self.store, match[1], match[2], value)
+            finally:
+                self.ptz_lock.release()
         match = re.fullmatch(r'/api/rtsp/(rtsp-[1-4])(?:/preview/(start|stop))?', path)
         if match:
             preview = self.rtsp[match[1]]
@@ -67,6 +83,7 @@ class Service:
         self.worker.join()
         for preview in self.rtsp.values():
             preview.stop()
+        self.live.close()
         self.sd.close()
         self.store.close()
         self.file_lock.close()

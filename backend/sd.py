@@ -14,10 +14,9 @@ import sys
 import threading
 import time
 import uuid
-from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
-from .common import APIError, ROOT, media_process, seconds
+from .common import APIError, ROOT, camera_source, media_process, seconds
 
 ZONE = ZoneInfo('Asia/Shanghai')
 PAGE_SIZE = 24
@@ -39,15 +38,6 @@ class SDPlayback:
         self.secret = secrets.token_bytes(32)
         self.closed = False
 
-    def source(self, channel):
-        if not isinstance(channel, str) or not re.fullmatch('rtsp-[1-4]', channel):
-            raise APIError('请选择设备通道')
-        url = self.store.get_setting(channel).get('url', '')
-        addr = urlsplit(url)
-        if not addr.hostname or not addr.username or not addr.password:
-            raise APIError('请先在设备设置中填写带有设备账号的 RTSP 地址', 409)
-        return url, [addr.hostname, unquote(addr.username), unquote(addr.password)]
-
     def signature(self, channel, url, item):
         data = json.dumps([channel, url, item], sort_keys=True).encode()
         return hmac.new(self.secret, data, hashlib.sha256).hexdigest()
@@ -61,7 +51,7 @@ class SDPlayback:
         except ImportError:
             raise APIError('缺少 Python 回放依赖，请运行 ./setup.sh 检查', 503) from None
         channel = value.get('channel')
-        url, (host, user, password) = self.source(channel)
+        url, (host, user, password) = camera_source(self.store, channel)
         try:
             day = dt.date.fromisoformat(value['date'])
             clock = dt.datetime.strptime(value.get('fromTime', '00:00'), '%H:%M').time()
@@ -120,7 +110,7 @@ class SDPlayback:
 
     def _recording(self, value):
         channel, item, token = value.get('channel'), value.get('item'), value.get('token')
-        url, account = self.source(channel)
+        url, account = camera_source(self.store, channel)
         if not isinstance(token, str) or not token.isascii() or not hmac.compare_digest(token, self.signature(channel, url, item)):
             raise APIError('设备或录像列表已变更，请重新查询', 409)
         return channel, item, token, account

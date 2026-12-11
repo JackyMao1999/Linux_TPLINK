@@ -79,8 +79,12 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, UnicodeDecodeError):
                     self.close_connection = True
                     raise APIError('无效 JSON 请求，最大 16 KB')
+                if path == '/api/live/record' and self.command == 'POST':
+                    with self.server.service.live.stream(value) as proc:
+                        return self._stream_mp4(proc, 15, '无法录制，请检查摄像机主码流和网络连接')
                 if path == '/api/sd/direct' and self.command == 'POST':
-                    return self._direct(value)
+                    with self.server.service.sd.direct(value) as proc:
+                        return self._stream_mp4(proc, 90, '无法开始直接播放，请检查相机连接或重新查询录像')
                 return self._json(self.server.service.mutate(self.command, path, value))
             if path == '/__camera_health':
                 return self._json({'service': 'tplink-camera', 'backend': True, 'root': str(self.server.root),
@@ -102,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/':
                 path = '/index.html'
             if path not in ('/index.html', '/multiview.html', '/client.css', '/src/service.js',
-                            '/src/tplink-client.js', '/src/multiview.js', '/src/direct-playback.js'):
+                            '/src/tplink-client.js', '/src/multiview.js', '/src/live-controls.js', '/src/direct-playback.js'):
                 raise APIError('页面不存在', 404)
             target = (self.server.root / path.lstrip('/')).resolve()
             if not target.is_relative_to(self.server.root):
@@ -162,34 +166,33 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
 
-    def _direct(self, value):
+    def _stream_mp4(self, proc, timeout, error_message):
         started = False
-        with self.server.service.sd.direct(value) as proc:
-            deadline = time.monotonic() + 90
-            while not self.server.stopping:
-                ready, _, _ = select.select([proc.stdout, self.connection], [], [], 1)
-                if self.connection in ready and not self.connection.recv(1, socket.MSG_PEEK):
-                    self.close_connection = True
-                    return
-                if proc.stdout in ready:
-                    chunk = os.read(proc.stdout.fileno(), 65536)
-                    if not chunk:
-                        if started and proc.wait(timeout=5) == 0:
-                            self.wfile.write(b'0\r\n\r\n')
-                        break
-                    if not started:
-                        self.send_response(200)
-                        self.send_header('Content-Type', 'video/mp4')
-                        self.send_header('Transfer-Encoding', 'chunked')
-                        self.send_header('Connection', 'close')
-                        self.end_headers()
-                        self.close_connection = started = True
-                    self.wfile.write(f'{len(chunk):x}\r\n'.encode() + chunk + b'\r\n')
-                    deadline = time.monotonic() + 90
-                elif time.monotonic() >= deadline:
+        deadline = time.monotonic() + timeout
+        while not self.server.stopping:
+            ready, _, _ = select.select([proc.stdout, self.connection], [], [], 1)
+            if self.connection in ready and not self.connection.recv(1, socket.MSG_PEEK):
+                self.close_connection = True
+                return
+            if proc.stdout in ready:
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk:
+                    if started and proc.wait(timeout=5) == 0:
+                        self.wfile.write(b'0\r\n\r\n')
                     break
-            if not started:
-                raise APIError('无法开始直接播放，请检查相机连接或重新查询录像', 502)
+                if not started:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'video/mp4')
+                    self.send_header('Transfer-Encoding', 'chunked')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    self.close_connection = started = True
+                self.wfile.write(f'{len(chunk):x}\r\n'.encode() + chunk + b'\r\n')
+                deadline = time.monotonic() + timeout
+            elif time.monotonic() >= deadline:
+                break
+        if not started:
+            raise APIError(error_message, 502)
 
     def _preview(self, query):
         channel = query.get('channel', [''])[0]

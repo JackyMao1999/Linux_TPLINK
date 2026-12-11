@@ -24,6 +24,16 @@ export function createCameraService() {
     return data;
   }
   return {
+    async recordLive(value, signal) {
+      const response = await fetch('/api/live/record', {
+        method: 'POST', cache: 'no-store', signal,
+        headers: { 'Content-Type': 'application/json', 'X-Camera-Request': '1' },
+        body: JSON.stringify(value),
+      });
+      if (!response.ok) throw Error((await response.json()).error || '无法开始实时录制');
+      return response.body.getReader();
+    },
+    stopLive: value => request('/live/stop', 'POST', value, true),
     stopDirect: viewer => request('/sd/direct/stop', 'POST', { viewer }, true),
     sdTimeline: value => request('/sd/timeline', 'POST', value),
     sdSegment: value => request('/sd/segment', 'POST', value),

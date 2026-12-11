@@ -2,9 +2,11 @@ from concurrent.futures import ThreadPoolExecutor
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 # Linux parent-death signals are tied to the spawning *thread*. HTTP handler
@@ -16,6 +18,16 @@ class APIError(Exception):
     def __init__(self, message, status=400):
         super().__init__(message)
         self.status = status
+
+
+def camera_source(store, channel):
+    if not isinstance(channel, str) or not re.fullmatch('rtsp-[1-4]', channel):
+        raise APIError('请选择设备通道')
+    url = store.get_setting(channel).get('url', '')
+    addr = urlsplit(url)
+    if not addr.hostname or not addr.username or not addr.password:
+        raise APIError('请先在设备设置中填写带有设备账号的 RTSP 地址', 409)
+    return url, [addr.hostname, unquote(addr.username), unquote(addr.password)]
 
 
 def executable(name):

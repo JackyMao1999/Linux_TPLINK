@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import padding
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from requests.utils import parse_dict_header
 
 
@@ -50,6 +50,18 @@ def checked(result, operation):
     return result
 
 
+def device_public_key(der):
+    # TL-IPC45AW omits the leading zero of its 1024-bit RSA modulus. Strict
+    # DER readers interpret that as a negative integer. Match only this layout.
+    prefix = bytes.fromhex("30819e300d06092a864886f70d010101050003818c00308188028180")
+    exponent = bytes.fromhex("0203010001")
+    if (len(der) == len(prefix) + 128 + len(exponent) and der.startswith(prefix)
+            and der.endswith(exponent) and der[len(prefix)] & 0x80):
+        modulus = int.from_bytes(der[len(prefix):-len(exponent)], "big")
+        return rsa.RSAPublicNumbers(65537, modulus).public_key()
+    return serialization.load_der_public_key(der)
+
+
 def login(http, host, username, password):
     base = f"http://{host}"
 
@@ -71,8 +83,8 @@ def login(http, host, username, password):
     pairs = zip_longest((u for u, in units), map(ord, salt), fillvalue=187)
     encoded = "".join(alphabet[(a ^ b) % len(alphabet)] for a, b in pairs)
     key = unquote(challenge["key"]).replace("-----BEGIN PUBLIC KEY-----", "").replace("-----END PUBLIC KEY-----", "")
-    rsa = serialization.load_der_public_key(base64.b64decode(key))
-    proof = rsa.encrypt((encoded + ":" + unquote(challenge["nonce"])).encode(), padding.PKCS1v15())
+    public_key = device_public_key(base64.b64decode(key))
+    proof = public_key.encrypt((encoded + ":" + unquote(challenge["nonce"])).encode(), padding.PKCS1v15())
     form = {"username": username, "password": base64.b64encode(proof).decode(), "encrypt_type": "2"}
     reply = http.post(base + "/", json={"method": "do", "login": form}, timeout=8, allow_redirects=False)
     result = checked(reply.json(), "登录")

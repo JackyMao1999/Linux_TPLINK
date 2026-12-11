@@ -1,9 +1,11 @@
+import { liveControls } from './live-controls.js';
 import { createCameraService, createViewerId } from './service.js';
 
 import { playDirect, supportsDirect } from './direct-playback.js';
 
 const api = createCameraService();
 const $ = id => document.getElementById(id);
+const setLiveChannel = liveControls($('live'), api);
 const shanghai = { timeZone: 'Asia/Shanghai' };
 const time = new Intl.DateTimeFormat('en-GB', { ...shanghai, timeStyle: 'medium' });
 const day = new Intl.DateTimeFormat('sv-SE', { ...shanghai, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -69,6 +71,9 @@ $('record-playback').onclick = () => {
   try {
     stream = captureStream.call(player);
     if (!stream.getVideoTracks().length) throw Error('回放画面尚未就绪，请播放后重试。');
+    if (!stream.getAudioTracks().some(track => track.readyState === 'live')) {
+      throw Error('浏览器没有捕获到音轨，请通过「定位 / 下载」保存带声音的片段。');
+    }
     const recorder = new MediaRecorder(stream, { mimeType: recordType });
     let failed = false;
     recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -88,6 +93,9 @@ $('record-playback').onclick = () => {
       recordControls();
       link.click();
       $('record-status').textContent = failed ? '录制中断，已尝试下载已录部分' : '已发起下载';
+      if (!failed && type.includes('opus')) {
+        $('record-status').textContent = '已下载含 Opus 音轨的 MP4。播放器无声时可通过「定位 / 下载」获取 AAC 版本。';
+      }
     };
     recorder.start(1000);
     capture = recorder;
@@ -129,6 +137,7 @@ function stopDirect() {
 }
 
 function clearPlayer() {
+  setLiveChannel(null);
   finishCapture();
   stopDirect();
   $('direct-start').hidden = $('direct-stop').hidden = $('direct-cache').hidden = true;
@@ -166,6 +175,7 @@ async function preview() {
     viewer = createViewerId();
     $('live').src = '/api/preview.mjpeg?' + new URLSearchParams({ channel: selected.id, viewer });
     $('live').hidden = $('stop').hidden = false;
+    setLiveChannel(selected.id);
     screen('', '实时画面');
   } catch (e) {
     if (v === view) { screen('实时预览未连接'); $('start').hidden = false; message(e.message); }

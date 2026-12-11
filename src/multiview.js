@@ -1,3 +1,4 @@
+import { liveControls } from './live-controls.js';
 import { createCameraService, createViewerId } from './service.js';
 
 const api = createCameraService();
@@ -5,11 +6,13 @@ const viewers = new Map();
 function tile(dev) {
   const el = document.querySelector('#tile').content.firstElementChild.cloneNode(true);
   const img = el.querySelector('img'), hint = el.querySelector('span'), toggle = el.querySelector('button');
+  const setLiveChannel = liveControls(img, api);
   el.querySelector('strong').textContent = dev.name;
   img.alt = dev.name + '实时画面';
   hint.textContent = dev.configured ? '待机' : '尚未设置设备';
   toggle.disabled = !dev.configured;
   function detach() {
+    setLiveChannel(null);
     const viewerId = viewers.get(dev.id);
     viewers.delete(dev.id);
     img.hidden = true;
@@ -31,6 +34,7 @@ function tile(dev) {
       img.src = '/api/preview.mjpeg?' + new URLSearchParams({ channel: dev.id, viewer });
       img.hidden = false;
       hint.textContent = '';
+      setLiveChannel(dev.id);
       toggle.textContent = '停止预览';
     } catch (e) { hint.textContent = e.message; }
     finally { toggle.disabled = false; }
